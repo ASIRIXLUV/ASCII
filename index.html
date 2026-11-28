@@ -642,6 +642,29 @@
     .yt-clip-field .input { width: 100%; }
     .yt-capture-actions[hidden] { display: none; }
 
+    #ytClipPlayer {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      grid-template-rows: auto minmax(0, 1fr);
+      gap: 12px;
+      padding: 16px;
+      background: var(--bg);
+    }
+
+    #ytClipPlayer[hidden] { display: none; }
+
+    #ytClipPlayerBar {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      color: var(--text-secondary);
+    }
+
+    #ytClipScreen { background: #000; }
+    #ytClipScreen iframe { display: block; width: 100%; height: 100%; border: 0; }
+
     .proxy-hint {
       font-family: var(--font-mono);
       font-size: 10px;
@@ -1863,6 +1886,13 @@
   </style>
 </head>
 <body>
+  <section id="ytClipPlayer" aria-label="Отрывок YouTube" hidden>
+    <div id="ytClipPlayerBar">
+      <button type="button" id="ytClipFullscreen" class="btn btn-primary">Во весь экран</button>
+      <span id="ytClipPlayerStatus" role="status">Запусти ролик. Запись начнётся в полноэкранном режиме.</span>
+    </div>
+    <div id="ytClipScreen"></div>
+  </section>
 
   <!-- ========================================================================
        HEADER NAVIGATION
@@ -1986,9 +2016,9 @@
               <div class="stack yt-capture-actions" id="ytCaptureActions" hidden>
                 <div class="row-2">
                   <a id="ytOpenClip" class="btn" target="_blank" rel="noopener noreferrer">Открыть отрывок</a>
-                  <button type="button" id="ytRecordClip" class="btn btn-primary">Записать вкладку</button>
+                  <button type="button" id="ytRecordClip" class="btn btn-primary">Выбрать вкладку</button>
                 </div>
-                <div class="proxy-hint">Открой ролик с нужного места. Запись начнётся, когда выберешь его вкладку в Chrome.</div>
+                <div class="proxy-hint">Открой отрывок, выбери его вкладку в Chrome и включи полноэкранный режим.</div>
               </div>
               <div class="row-2">
                 <button type="button" id="ytVideoBtn" class="btn btn-primary">
@@ -2629,6 +2659,7 @@
 
   <script>
     document.addEventListener('DOMContentLoaded', () => {
+      if (initYouTubeClipPlayer()) return;
       'use strict';
 
       /* ========================================================================
@@ -3896,13 +3927,83 @@
         return { start, duration };
       }
 
+      function clipPlayerChannel(handle) {
+        return new BroadcastChannel(`ascii-clip-player:${handle}`);
+      }
+
+      function initYouTubeClipPlayer() {
+        const params = new URLSearchParams(location.search);
+        if (!params.has('clip-player')) return false;
+
+        const id = params.get('clip-player');
+        const session = params.get('session');
+        const player = document.getElementById('ytClipPlayer');
+        const screen = document.getElementById('ytClipScreen');
+        const fullscreenBtn = document.getElementById('ytClipFullscreen');
+        const status = document.getElementById('ytClipPlayerStatus');
+        document.title = 'ASCII Studio · Отрывок YouTube';
+        document.body.replaceChildren(player);
+        player.hidden = false;
+
+        if (!/^[A-Za-z0-9_-]{11}$/.test(id ?? '') || !/^[a-f0-9-]{36}$/.test(session ?? '')) {
+          fullscreenBtn.disabled = true;
+          status.textContent = 'Открой отрывок из ASCII Studio.';
+          return true;
+        }
+
+        const frame = document.createElement('iframe');
+        const url = new URL(`https://www.youtube.com/embed/${id}`);
+        const start = Number(params.get('start'));
+        if (Number.isSafeInteger(start) && start > 0) url.searchParams.set('start', start);
+        frame.src = url.href;
+        frame.title = 'Плеер YouTube';
+        frame.allowFullscreen = true;
+        frame.referrerPolicy = 'strict-origin-when-cross-origin';
+        screen.appendChild(frame);
+
+        fullscreenBtn.addEventListener('click', async () => {
+          try {
+            await screen.requestFullscreen();
+          } catch {
+            status.textContent = 'Не удалось включить полноэкранный режим.';
+          }
+        });
+
+        if (!navigator.mediaDevices?.setCaptureHandleConfig || !globalThis.BroadcastChannel || !crypto.randomUUID) {
+          status.textContent = 'Для записи с проверкой полноэкранного режима открой студию в Chrome или Edge.';
+          return true;
+        }
+
+        const handle = `${session}/${crypto.randomUUID()}`;
+        navigator.mediaDevices.setCaptureHandleConfig({ handle, permittedOrigins: [location.origin] });
+        const channel = clipPlayerChannel(handle);
+        const sendFullscreen = () => channel.postMessage({
+          type: 'fullscreen',
+          active: screen.contains(document.fullscreenElement)
+        });
+        document.addEventListener('fullscreenchange', sendFullscreen);
+        channel.onmessage = (event) => {
+          if (event.data?.type === 'status') sendFullscreen();
+        };
+        return true;
+      }
+
+      let clipPlayerKey = '';
+      let clipPlayerSession = '';
       function syncYouTubeCapture() {
         const raw = ytUrl.value.trim();
         const id = parseDirectVideoUrl(raw) ? null : parseYouTubeId(raw);
         ytCaptureActions.hidden = !id;
         if (id) {
           const start = parseClipStart(ytClipStart.value) ?? 0;
-          ytOpenClip.href = `https://www.youtube.com/watch?v=${id}&t=${start}s`;
+          const key = `${id}:${start}`;
+          if (key !== clipPlayerKey) {
+            clipPlayerKey = key;
+            clipPlayerSession = crypto.randomUUID?.() ?? '';
+          }
+          const player = new URL(location.pathname, location.href);
+          player.search = new URLSearchParams({ 'clip-player': id, start, session: clipPlayerSession });
+          ytOpenClip.href = player.href;
         } else {
           ytOpenClip.removeAttribute('href');
         }
@@ -3913,30 +4014,33 @@
       syncYouTubeCapture();
 
       ytOpenClip.addEventListener('click', (event) => {
-        if (!getYouTubeClip()) event.preventDefault();
+        if (ytVideoBtn.disabled || !getYouTubeClip()) event.preventDefault();
       });
 
-      let tabRecorder = null;
+      let stopTabCapture = null;
       ytRecordClip.addEventListener('click', async () => {
-        if (tabRecorder?.state === 'recording') {
-          tabRecorder.stop();
+        if (stopTabCapture) {
+          stopTabCapture();
           return;
         }
         if (ytVideoBtn.disabled || state.isExportingVideo) return;
 
         const clip = getYouTubeClip();
         if (!clip) return;
-        if (!navigator.mediaDevices?.getDisplayMedia || typeof MediaRecorder === 'undefined') {
+        if (!navigator.mediaDevices?.getDisplayMedia || !globalThis.BroadcastChannel || !clipPlayerSession ||
+            !globalThis.MediaStreamTrack?.prototype.getCaptureHandle || typeof MediaRecorder === 'undefined') {
           showFeedback(ytFeedback, 'Запись вкладки доступна в настольном Chrome или Edge.', true);
           return;
         }
 
         let stream;
         let timer;
+        let channel;
         ytRecordClip.disabled = true;
         ytVideoBtn.disabled = true;
         ytUrl.disabled = true;
-        showFeedback(ytFeedback, 'Выбери вкладку с роликом. Запись начнётся сразу после выбора.');
+        ytClipStart.disabled = true;
+        showFeedback(ytFeedback, 'В диалоге Chrome выбери вкладку «ASCII Studio · Отрывок YouTube».');
         try {
           stream = await navigator.mediaDevices.getDisplayMedia({
             video: { displaySurface: 'browser' },
@@ -3947,39 +4051,76 @@
           });
 
           const [track] = stream.getVideoTracks();
-          if (track?.getSettings().displaySurface !== 'browser') {
-            throw new Error('Выбери вкладку браузера в диалоге Chrome.');
+          const handle = track?.getCaptureHandle()?.handle;
+          if (track?.getSettings().displaySurface !== 'browser' || !handle?.startsWith(`${clipPlayerSession}/`)) {
+            throw new Error('Сначала нажми «Открыть отрывок», затем выбери открывшуюся вкладку ASCII Studio.');
           }
 
-          const mimeType = MediaRecorder.isTypeSupported('video/mp4')
-            ? 'video/mp4' : pickVideoMime(stream.getAudioTracks().length > 0);
-          const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : {});
-          tabRecorder = recorder;
-          const chunks = [];
-          const done = new Promise((resolve, reject) => {
-            recorder.ondataavailable = (event) => {
-              if (event.data.size) chunks.push(event.data);
+          channel = clipPlayerChannel(handle);
+          const result = await new Promise((resolve, reject) => {
+            let recorder;
+            let startedAt;
+            let stoppedAt;
+            const chunks = [];
+            const finish = () => {
+              if (!recorder) {
+                resolve(null);
+              } else if (recorder.state === 'recording') {
+                stoppedAt = performance.now();
+                recorder.stop();
+              }
             };
-            recorder.onstop = resolve;
-            recorder.onerror = () => reject(new Error('Браузер не смог записать вкладку.'));
+            stopTabCapture = finish;
+            track.addEventListener('ended', finish, { once: true });
+            track.addEventListener('capturehandlechange', () => {
+              if (track.getCaptureHandle()?.handle !== handle) finish();
+            });
+            if (track.readyState === 'ended') {
+              finish();
+              return;
+            }
+            ytRecordClip.disabled = false;
+            ytRecordClip.textContent = 'Отменить ожидание';
+            showFeedback(ytFeedback, 'Жду полноэкранный режим. В плеере нажми «Во весь экран».');
+
+            channel.onmessage = (event) => {
+              if (event.data?.type !== 'fullscreen') return;
+              if (!event.data.active) {
+                if (recorder) finish();
+                return;
+              }
+              if (recorder) return;
+              try {
+                const mimeType = MediaRecorder.isTypeSupported('video/mp4')
+                  ? 'video/mp4' : pickVideoMime(stream.getAudioTracks().length > 0);
+                recorder = new MediaRecorder(stream, mimeType ? { mimeType } : {});
+                recorder.ondataavailable = (data) => {
+                  if (data.data.size) chunks.push(data.data);
+                };
+                recorder.onstop = () => resolve({
+                  blob: new Blob(chunks, { type: recorder.mimeType }),
+                  recordedDuration: Math.min(clip.duration, ((stoppedAt ?? performance.now()) - startedAt) / 1000)
+                });
+                recorder.onerror = () => reject(new Error('Браузер не смог записать вкладку.'));
+                recorder.start();
+                startedAt = performance.now();
+                timer = setTimeout(finish, clip.duration * 1000);
+                ytRecordClip.textContent = 'Остановить запись';
+                showFeedback(ytFeedback, `Записываю полноэкранный отрывок · до ${clip.duration} сек`);
+              } catch (error) {
+                reject(error);
+              }
+            };
+            channel.postMessage({ type: 'status' });
           });
-          const stop = () => {
-            if (recorder.state === 'recording') recorder.stop();
-          };
-          track.addEventListener('ended', stop, { once: true });
 
-          recorder.start();
-          const startedAt = performance.now();
-          timer = setTimeout(stop, clip.duration * 1000);
-          ytRecordClip.disabled = false;
-          ytRecordClip.textContent = 'Остановить запись';
-          showFeedback(ytFeedback, `Записываю вкладку · до ${clip.duration} сек`);
-          await done;
-
-          const recordedDuration = Math.min(clip.duration, (performance.now() - startedAt) / 1000);
-          const blob = new Blob(chunks, { type: recorder.mimeType });
+          if (!result) {
+            showFeedback(ytFeedback, 'Запись не началась. Включи полноэкранный режим в выбранной вкладке.');
+            return;
+          }
+          const { blob, recordedDuration } = result;
           if (!blob.size) throw new Error('Запись пустая. Запусти ролик и попробуй снова.');
-          const extension = recorder.mimeType.includes('mp4') ? 'mp4' : 'webm';
+          const extension = blob.type.includes('mp4') ? 'mp4' : 'webm';
           loadVideoBlob(blob, `youtube_clip.${extension}`, { recordedDuration });
           showFeedback(ytFeedback, 'Запись готова. Нажми «Рендер».');
         } catch (error) {
@@ -3989,12 +4130,14 @@
           showFeedback(ytFeedback, message, true);
         } finally {
           clearTimeout(timer);
+          channel?.close();
           stream?.getTracks().forEach((track) => track.stop());
-          tabRecorder = null;
+          stopTabCapture = null;
           ytRecordClip.disabled = false;
           ytVideoBtn.disabled = false;
           ytUrl.disabled = false;
-          ytRecordClip.textContent = 'Записать вкладку';
+          ytClipStart.disabled = false;
+          ytRecordClip.textContent = 'Выбрать вкладку';
         }
       });
 
