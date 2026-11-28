@@ -631,6 +631,17 @@
       display: inline-block;
     }
 
+    .yt-clip-field {
+      display: grid;
+      gap: 4px;
+      min-width: 0;
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    .yt-clip-field .input { width: 100%; }
+    .yt-capture-actions[hidden] { display: none; }
+
     .proxy-hint {
       font-family: var(--font-mono);
       font-size: 10px;
@@ -1963,6 +1974,23 @@
             <div class="stack">
               <input type="text" id="ytUrl" class="input" aria-label="Ссылка YouTube, ID или ссылка на видеофайл" placeholder="YouTube, ID или URL видеофайла" autocomplete="off">
               <div class="row-2">
+                <label class="yt-clip-field">
+                  Начало (мм:сс)
+                  <input type="text" id="ytClipStart" class="input" value="0:00" autocomplete="off">
+                </label>
+                <label class="yt-clip-field">
+                  Длина (сек)
+                  <input type="number" id="ytClipLength" class="input" value="10" min="1" max="60" step="1">
+                </label>
+              </div>
+              <div class="stack yt-capture-actions" id="ytCaptureActions" hidden>
+                <div class="row-2">
+                  <a id="ytOpenClip" class="btn" target="_blank" rel="noopener noreferrer">Открыть отрывок</a>
+                  <button type="button" id="ytRecordClip" class="btn btn-primary">Записать вкладку</button>
+                </div>
+                <div class="proxy-hint">Открой ролик с нужного места. Запись начнётся, когда выберешь его вкладку в Chrome.</div>
+              </div>
+              <div class="row-2">
                 <button type="button" id="ytVideoBtn" class="btn btn-primary">
                   <svg id="ytVideoIcon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <polygon points="5 3 19 12 5 21 5 3"/>
@@ -2677,6 +2705,11 @@
       const studioFileInfo = $('studioFileInfo');
 
       const ytUrl = $('ytUrl');
+      const ytClipStart = $('ytClipStart');
+      const ytClipLength = $('ytClipLength');
+      const ytCaptureActions = $('ytCaptureActions');
+      const ytOpenClip = $('ytOpenClip');
+      const ytRecordClip = $('ytRecordClip');
       const ytVideoBtn = $('ytVideoBtn');
       const ytVideoIcon = $('ytVideoIcon');
       const ytVideoLabel = $('ytVideoLabel');
@@ -2820,12 +2853,15 @@
         sharedImageName: '',
         blobUrl: null,
         videoLoaded: false,
+        videoClip: null,
+        recordedDuration: 0,
         sourceName: '',
 
         // Studio playback & render
         frames: [],
         currentFrame: 0,
         renderedFps: 15,
+        renderedStart: 0,
         renderedCols: 80,
         renderedRows: 24,
         renderedWithRgb: false,
@@ -3581,7 +3617,11 @@
         img.src = url;
       }
 
-      function loadVideoSource(srcUrl, name, isBlob = false) {
+      function videoDuration() {
+        return Number.isFinite(videoEl.duration) ? videoEl.duration : state.recordedDuration;
+      }
+
+      function loadVideoSource(srcUrl, name, isBlob = false, { clip = null, recordedDuration = 0 } = {}) {
         if (state.isRendering) state.cancelRender = true;
         clearStudioFrames();
         revokeBlob();
@@ -3589,6 +3629,8 @@
         if (isBlob) state.blobUrl = srcUrl;
         state.mediaType = 'video';
         state.videoLoaded = false;
+        state.videoClip = clip;
+        state.recordedDuration = recordedDuration;
         state.sourceName = name;
 
         if (studioMediaPill) {
@@ -3608,14 +3650,16 @@
           stopAmbient();
           studioEmpty?.classList.add('hidden');
 
-          const dur = Number.isFinite(videoEl.duration) ? `${videoEl.duration.toFixed(1)} сек` : 'поток';
+          const duration = videoDuration();
+          const dur = duration > 0 ? `${duration.toFixed(1)} сек` : 'поток';
+          const clipOutsideVideo = clip && duration > 0 && clip.start >= duration;
           if (studioFileName) studioFileName.textContent = name;
           if (studioFileInfo) studioFileInfo.textContent = dur;
           studioFileMeta?.classList.add('visible');
 
           // Preview first frame immediately
           try {
-            await seekVideo(0);
+            await seekVideo(clipOutsideVideo ? 0 : clip?.start ?? 0);
             if (videoEl.src !== source || state.mediaType !== 'video') return;
             const opts = getStudioOpts();
             const res = processFrameToAscii(videoEl, videoEl.videoWidth, videoEl.videoHeight, opts);
@@ -3635,6 +3679,9 @@
           if (videoEl.src !== source || state.mediaType !== 'video' || videoEl.error) return;
           state.videoLoaded = true;
           if (renderBtn) renderBtn.disabled = false;
+          if (clipOutsideVideo) {
+            showFeedback(ytFeedback, `Начало отрывка за пределами видео (${dur}). Укажи более раннее время.`, true);
+          }
           setGlobalStatus(`Видео готово · ${dur}`, 'ready');
         };
 
@@ -3651,9 +3698,9 @@
         videoEl.load();
       }
 
-      function loadVideoBlob(blob, name) {
+      function loadVideoBlob(blob, name, options) {
         const url = URL.createObjectURL(blob);
-        loadVideoSource(url, name, true);
+        loadVideoSource(url, name, true, options);
       }
 
       function handleStudioFile(file) {
@@ -3826,6 +3873,131 @@
         return match ? match[1] : null;
       }
 
+      function parseClipStart(value) {
+        const raw = value.trim();
+        if (!/^\d+(?::[0-5]\d){0,2}$/.test(raw)) return null;
+        const start = raw.split(':').reduce((seconds, part) => seconds * 60 + Number(part), 0);
+        return Number.isSafeInteger(start) ? start : null;
+      }
+
+      function getYouTubeClip() {
+        const start = parseClipStart(ytClipStart.value);
+        const duration = ytClipLength.valueAsNumber;
+        if (start === null) {
+          showFeedback(ytFeedback, 'Укажи начало в секундах или в формате мм:сс, например 1:25.', true);
+          ytClipStart.focus();
+          return null;
+        }
+        if (!Number.isInteger(duration) || duration < 1 || duration > 60) {
+          showFeedback(ytFeedback, 'Длина отрывка должна быть от 1 до 60 секунд.', true);
+          ytClipLength.focus();
+          return null;
+        }
+        return { start, duration };
+      }
+
+      function syncYouTubeCapture() {
+        const raw = ytUrl.value.trim();
+        const id = parseDirectVideoUrl(raw) ? null : parseYouTubeId(raw);
+        ytCaptureActions.hidden = !id;
+        if (id) {
+          const start = parseClipStart(ytClipStart.value) ?? 0;
+          ytOpenClip.href = `https://www.youtube.com/watch?v=${id}&t=${start}s`;
+        } else {
+          ytOpenClip.removeAttribute('href');
+        }
+      }
+
+      ytUrl.addEventListener('input', syncYouTubeCapture);
+      ytClipStart.addEventListener('input', syncYouTubeCapture);
+      syncYouTubeCapture();
+
+      ytOpenClip.addEventListener('click', (event) => {
+        if (!getYouTubeClip()) event.preventDefault();
+      });
+
+      let tabRecorder = null;
+      ytRecordClip.addEventListener('click', async () => {
+        if (tabRecorder?.state === 'recording') {
+          tabRecorder.stop();
+          return;
+        }
+        if (ytVideoBtn.disabled || state.isExportingVideo) return;
+
+        const clip = getYouTubeClip();
+        if (!clip) return;
+        if (!navigator.mediaDevices?.getDisplayMedia || typeof MediaRecorder === 'undefined') {
+          showFeedback(ytFeedback, 'Запись вкладки доступна в настольном Chrome или Edge.', true);
+          return;
+        }
+
+        let stream;
+        let timer;
+        ytRecordClip.disabled = true;
+        ytVideoBtn.disabled = true;
+        ytUrl.disabled = true;
+        showFeedback(ytFeedback, 'Выбери вкладку с роликом. Запись начнётся сразу после выбора.');
+        try {
+          stream = await navigator.mediaDevices.getDisplayMedia({
+            video: { displaySurface: 'browser' },
+            audio: true,
+            selfBrowserSurface: 'exclude',
+            surfaceSwitching: 'exclude',
+            monitorTypeSurfaces: 'exclude'
+          });
+
+          const [track] = stream.getVideoTracks();
+          if (track?.getSettings().displaySurface !== 'browser') {
+            throw new Error('Выбери вкладку браузера в диалоге Chrome.');
+          }
+
+          const mimeType = MediaRecorder.isTypeSupported('video/mp4')
+            ? 'video/mp4' : pickVideoMime(stream.getAudioTracks().length > 0);
+          const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : {});
+          tabRecorder = recorder;
+          const chunks = [];
+          const done = new Promise((resolve, reject) => {
+            recorder.ondataavailable = (event) => {
+              if (event.data.size) chunks.push(event.data);
+            };
+            recorder.onstop = resolve;
+            recorder.onerror = () => reject(new Error('Браузер не смог записать вкладку.'));
+          });
+          const stop = () => {
+            if (recorder.state === 'recording') recorder.stop();
+          };
+          track.addEventListener('ended', stop, { once: true });
+
+          recorder.start();
+          const startedAt = performance.now();
+          timer = setTimeout(stop, clip.duration * 1000);
+          ytRecordClip.disabled = false;
+          ytRecordClip.textContent = 'Остановить запись';
+          showFeedback(ytFeedback, `Записываю вкладку · до ${clip.duration} сек`);
+          await done;
+
+          const recordedDuration = Math.min(clip.duration, (performance.now() - startedAt) / 1000);
+          const blob = new Blob(chunks, { type: recorder.mimeType });
+          if (!blob.size) throw new Error('Запись пустая. Запусти ролик и попробуй снова.');
+          const extension = recorder.mimeType.includes('mp4') ? 'mp4' : 'webm';
+          loadVideoBlob(blob, `youtube_clip.${extension}`, { recordedDuration });
+          showFeedback(ytFeedback, 'Запись готова. Нажми «Рендер».');
+        } catch (error) {
+          const message = error.name === 'NotAllowedError'
+            ? 'Запись отменена или доступ к вкладке не разрешён.'
+            : error.message || 'Не удалось записать вкладку.';
+          showFeedback(ytFeedback, message, true);
+        } finally {
+          clearTimeout(timer);
+          stream?.getTracks().forEach((track) => track.stop());
+          tabRecorder = null;
+          ytRecordClip.disabled = false;
+          ytVideoBtn.disabled = false;
+          ytUrl.disabled = false;
+          ytRecordClip.textContent = 'Записать вкладку';
+        }
+      });
+
       async function fetchTimed(url, options = {}, ms = 9000) {
         const ctrl = new AbortController();
         const t = setTimeout(() => ctrl.abort(), ms);
@@ -3878,24 +4050,24 @@
         });
       }
 
-      async function acquireVideoBlob(blob, title) {
+      async function acquireVideoBlob(blob, title, options) {
         const url = URL.createObjectURL(blob);
         try {
           await verifyDirectVideoCORS(url);
         } finally {
           URL.revokeObjectURL(url);
         }
-        loadVideoBlob(blob, title);
+        loadVideoBlob(blob, title, options);
         return true;
       }
 
-      async function acquireVideoFromUrl(streamUrl, title, allowDirectFallback = false) {
+      async function acquireVideoFromUrl(streamUrl, title, allowDirectFallback, options) {
         try {
           const vRes = await fetchTimed(streamUrl, {}, 18000);
           if (vRes.ok) {
             const ct = (vRes.headers.get('content-type') || '').toLowerCase();
             if (!ct.includes('text/html') && !ct.includes('application/json')) {
-              return await acquireVideoBlob(await vRes.blob(), title);
+              return await acquireVideoBlob(await vRes.blob(), title, options);
             }
           }
         } catch {}
@@ -3903,7 +4075,7 @@
         if (allowDirectFallback) {
           try {
             await verifyDirectVideoCORS(streamUrl, 9000);
-            loadVideoSource(streamUrl, title, false);
+            loadVideoSource(streamUrl, title, false, options);
             return true;
           } catch {}
         }
@@ -3981,6 +4153,9 @@
           ytUrl?.focus();
           return;
         }
+        const clip = getYouTubeClip();
+        if (!clip) return;
+        const options = { clip };
 
         ytVideoBtn.disabled = true;
         if (ytVideoLabel) ytVideoLabel.textContent = 'Поиск…';
@@ -4002,7 +4177,7 @@
           updateStage('Чтение видео…');
           try {
             await verifyDirectVideoCORS(directUrl.href);
-            loadVideoSource(directUrl.href, directUrl.pathname.split('/').pop());
+            loadVideoSource(directUrl.href, directUrl.pathname.split('/').pop(), false, options);
             loaded = true;
           } catch {
             lastReason = 'Не удалось прочитать видео по ссылке. Сервер должен разрешать доступ из браузера (CORS).';
@@ -4020,13 +4195,13 @@
             if (res.ok) {
               const ct = (res.headers.get('content-type') || '').toLowerCase();
               if (ct.startsWith('video/') || ct.includes('application/octet-stream')) {
-                loaded = await acquireVideoBlob(await res.blob(), `youtube_${id}.mp4`);
+                loaded = await acquireVideoBlob(await res.blob(), `youtube_${id}.mp4`, options);
               } else if (ct.includes('json')) {
                 const data = await res.json();
                 const sUrl = data.streamUrl || data.url;
                 const title = data.title ? `${data.title.slice(0, 28)}.mp4` : `youtube_${id}.mp4`;
                 if (sUrl) {
-                  loaded = await acquireVideoFromUrl(sUrl, title, true);
+                  loaded = await acquireVideoFromUrl(sUrl, title, true, options);
                 }
               }
             }
@@ -4042,7 +4217,7 @@
               if (res.ok) {
                 const data = await res.json();
                 if (data.url) {
-                  loaded = await acquireVideoFromUrl(data.url, `youtube_${id}.mp4`, true);
+                  loaded = await acquireVideoFromUrl(data.url, `youtube_${id}.mp4`, true, options);
                 }
               }
             } catch {}
@@ -4065,7 +4240,7 @@
               const data = await res.json();
               const title = data.title ? `${data.title.slice(0, 28)}.mp4` : `youtube_${id}.mp4`;
               const streamUrl = pickCompactMp4(data.formatStreams, true);
-              if (streamUrl && await acquireVideoFromUrl(streamUrl, title, true)) {
+              if (streamUrl && await acquireVideoFromUrl(streamUrl, title, true, options)) {
                 loaded = true;
                 showFeedback(ytFeedback, 'Видео YouTube загружено (Invidious)');
                 break;
@@ -4084,7 +4259,7 @@
               const data = await res.json();
               const title = data.title ? `${data.title.slice(0, 28)}.mp4` : `youtube_${id}.mp4`;
               const streamUrl = pickCompactMp4(data.videoStreams, false);
-              if (streamUrl && await acquireVideoFromUrl(streamUrl, title, false)) {
+              if (streamUrl && await acquireVideoFromUrl(streamUrl, title, false, options)) {
                 loaded = true;
                 showFeedback(ytFeedback, 'Видео YouTube загружено (Piped)');
                 break;
@@ -4109,7 +4284,7 @@
               }, 9000);
               if (!res.ok) continue;
               const data = await res.json();
-              if (data.url && await acquireVideoFromUrl(data.url, `youtube_${id}.mp4`, false)) {
+              if (data.url && await acquireVideoFromUrl(data.url, `youtube_${id}.mp4`, false, options)) {
                 loaded = true;
                 showFeedback(ytFeedback, 'Видео YouTube загружено (Cobalt)');
                 break;
@@ -4123,7 +4298,7 @@
           setGlobalStatus('Видео недоступно', 'error');
           showFeedback(
             ytFeedback,
-            lastReason,
+            id ? `${lastReason} Открой отрывок и запиши вкладку.` : lastReason,
             true,
             `<div class="feedback-actions">
               <button type="button" class="feedback-btn" id="ytQuickFile">Открыть видеофайл</button>
@@ -4201,7 +4376,7 @@
       function seekVideo(t) {
         return new Promise((resolve, reject) => {
           if (!videoEl) return resolve();
-          const target = Math.min(t, Math.max(0, (videoEl.duration || 0) - 0.001));
+          const target = Math.min(t, Math.max(0, videoDuration() - 0.001));
           // Chrome can report a ready video at time zero before its first frame is drawable.
           if (target > 0 && !videoEl.seeking && Math.abs(videoEl.currentTime - target) < 0.0005 && videoEl.readyState >= 2) {
             return resolve();
@@ -4244,16 +4419,31 @@
           return;
         }
 
+        const clip = state.videoClip ? getYouTubeClip() : null;
+        if (state.videoClip && !clip) return;
+        const start = clip?.start ?? 0;
+        const remaining = videoDuration() - start;
+        if (clip && remaining <= 0) {
+          showFeedback(ytFeedback, 'Начало отрывка за пределами видео. Укажи более раннее время.', true);
+          return;
+        }
+        if (clip) showFeedback(ytFeedback, '');
+
         clearStudioFrames();
         state.isRendering = true;
         state.cancelRender = false;
         setRenderBtnState(true);
 
         const opts = getStudioOpts();
-        const fps = parseInt(stFps?.value || '15', 10);
-        const total = Math.max(1, Math.min(Math.floor((videoEl.duration || 0) * fps), 400));
+        const selectedFps = parseInt(stFps?.value || '15', 10);
+        const duration = clip ? Math.min(clip.duration, remaining) : remaining;
+        const fps = duration > 0 && (clip || state.recordedDuration)
+          ? Math.max(1, Math.min(selectedFps, Math.floor(400 / duration)))
+          : selectedFps;
+        const total = Math.max(1, Math.min(Math.floor(duration * fps), 400));
 
         state.renderedFps = fps;
+        state.renderedStart = start;
         state.renderedWithRgb = opts.withRgb;
 
         progressTrack?.classList.add('active');
@@ -4262,7 +4452,7 @@
         try {
           for (let i = 0; i < total; i++) {
             if (state.cancelRender) break;
-            await seekVideo(i / fps);
+            await seekVideo(start + i / fps);
             const res = processFrameToAscii(videoEl, videoEl.videoWidth, videoEl.videoHeight, opts);
             state.frames.push(res);
 
@@ -4906,7 +5096,7 @@ ${closeScript}</${'body'}></html>`;
           if (withAudio) {
             videoEl.muted = false;
             videoEl.volume = 1;
-            await seekVideo(0);
+            await seekVideo(state.renderedStart);
 
             recorder.start(100);
             try {
@@ -4924,7 +5114,7 @@ ${closeScript}</${'body'}></html>`;
                   resolve();
                   return;
                 }
-                const t = videoEl.currentTime;
+                const t = videoEl.currentTime - state.renderedStart;
                 const idx = Math.min(totalFrames - 1, Math.max(0, Math.floor(t * fps)));
                 if (idx !== lastDrawn) {
                   drawAsciiFrameToCanvas(state.frames[idx], cfg);
