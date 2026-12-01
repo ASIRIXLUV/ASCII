@@ -1883,6 +1883,15 @@
       .empty-state { gap: 12px; }
       .misc-stage { padding: 12px; }
     }
+    #ws-presets.active { display: block; padding: clamp(12px, 3vw, 40px); height: auto; }
+    .preset-card { max-width: 1200px; margin-inline: auto; border: 1px solid var(--border); background: var(--panel); }
+    .preset-header, .preset-downloads { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .preset-header { padding: 14px 16px; justify-content: space-between; }
+    .preset-header h1 { margin: 0; font-size: 18px; }
+    .preset-header p { margin: 4px 0 0; color: var(--text-secondary); font: 11px var(--font-mono); }
+    .preset-downloads a { text-decoration: none; }
+    #handsPlayer { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: 75dvh; object-fit: contain; background: #000; }
+    #handsPlayer:fullscreen { max-height: none; height: 100%; }
   </style>
 </head>
 <body>
@@ -1911,8 +1920,8 @@
         <span class="brand-name">ASCII Studio</span>
       </div>
 
-      <!-- Main Workspace Switcher: Студия | Миск -->
-      <nav class="segmented segmented-2" id="mainNav" data-index="0" role="tablist" aria-label="Рабочее пространство">
+      <!-- Main workspace navigation -->
+      <nav class="segmented segmented-3" id="mainNav" data-index="0" role="tablist" aria-label="Рабочее пространство">
         <div class="seg-indicator" aria-hidden="true"></div>
         <button type="button" class="seg-btn active" data-ws="studio" data-index="0" role="tab" aria-selected="true">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1927,6 +1936,7 @@
           </svg>
           <span>Миск</span>
         </button>
+        <button type="button" class="seg-btn" data-ws="presets" data-index="2" role="tab" aria-controls="ws-presets" aria-selected="false">Пресеты</button>
       </nav>
 
       <div class="header-right">
@@ -2653,6 +2663,21 @@
       </section>
     </div>
 
+    <section id="ws-presets" class="workspace" aria-labelledby="handsTitle">
+      <article class="preset-card">
+        <header class="preset-header">
+          <div>
+            <h1 id="handsTitle">Руки</h1>
+            <p>18 сек · 1280 × 720 · 60 кадров/с</p>
+          </div>
+          <div class="preset-downloads">
+            <a class="btn" href="./ASCII-Hands.html" download>Скачать шаблон</a>
+            <a class="btn btn-primary" href="./ASCII-Hands.mp4" download>Скачать MP4</a>
+          </div>
+        </header>
+        <video id="handsPlayer" controls muted playsinline loop preload="none" aria-label="Две руки из ASCII-символов"></video>
+      </article>
+    </section>
   </main>
 
   <video id="videoEl" hidden muted playsinline crossorigin="anonymous"></video>
@@ -3434,10 +3459,21 @@
         wsStudio?.classList.toggle('active', ws === 'studio');
         wsMisc?.classList.toggle('active', ws === 'misc');
 
-        if (ws === 'misc') {
+        $('ws-presets').classList.toggle('active', ws === 'presets');
+        const player = $('handsPlayer');
+        if (ws === 'presets') {
+          if (!player.hasAttribute('src')) {
+            player.poster = './ASCII-Hands.jpg';
+            player.src = './ASCII-Hands.mp4';
+          }
+        } else {
+          player.pause();
+        }
+
+        if (ws !== 'studio') {
           stopAmbient();
           if (state.isPlaying) pausePlayback();
-          syncMiscWithSharedImage();
+          if (ws === 'misc') syncMiscWithSharedImage();
         } else {
           if (!state.mediaType) startAmbient();
           fitStudioFont();
@@ -5711,7 +5747,11 @@ ${closeScript}</${'body'}></html>`;
       document.querySelectorAll('input[type="range"].range').forEach(syncRange);
       updateStudioCharsetVisibility();
       updateMiscCharsetVisibility();
-      startAmbient();
+      if (location.hash === '#presets') {
+        mainNav.querySelector('[data-ws="presets"]').click();
+      } else {
+        startAmbient();
+      }
     });
   </script>
 </body>
