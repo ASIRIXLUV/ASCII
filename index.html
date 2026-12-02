@@ -1883,22 +1883,24 @@
       .empty-state { gap: 12px; }
       .misc-stage { padding: 12px; }
     }
-    #pickHands[aria-current="true"] { border-color: var(--text-primary); }
+    .preset-choice[aria-current="true"] { border-color: var(--text-primary); }
     @media (max-width: 980px) {
       #studioSource { order: 0; }
     }
-    #handsCanvas, .hands-only { display: none; }
-    .hands-mode #handsCanvas { display: block; width: 100%; height: 100%; position: absolute; inset: 0; object-fit: contain; }
-    .hands-mode #studioStage { background: #000; }
-    .hands-mode #stParams > :not(.section-head, #stFpsWrap, .hands-only),
-    .hands-mode #stExports > :not(.section-head, .hands-only),
-    .hands-mode :is(#asciiOutput, .scale-ctrl, #renderBtn) { display: none !important; }
-    .hands-mode .hands-only { display: block; }
-    .hands-mode .hands-actions { display: flex; gap: 6px; flex-wrap: wrap; }
-    .hands-actions a { text-decoration: none; }
-    #handsPython { margin-bottom: 8px; }
-    #pickHands { justify-content: flex-start; gap: 12px; height: auto; padding: 6px; }
-    #pickHands img { width: 76px; height: 43px; object-fit: cover; background: #000; }
+    #presetCanvas, .preset-only { display: none; }
+    .preset-mode #presetCanvas { display: block; width: 100%; height: 100%; position: absolute; inset: 0; object-fit: contain; }
+    .preset-mode #studioStage { background: #000; }
+    .preset-mode #stParams > :not(.section-head, #stFpsWrap, .preset-only),
+    .preset-mode #stExports > :not(.section-head, .preset-only),
+    .preset-mode :is(#asciiOutput, .scale-ctrl, #renderBtn) { display: none !important; }
+    .preset-mode .preset-only { display: block; }
+    .preset-mode .preset-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+    .preset-actions a { text-decoration: none; }
+    #presetPython { margin-bottom: 8px; }
+    .preset-choice { justify-content: flex-start; gap: 12px; height: auto; padding: 6px; }
+    .preset-choice + .preset-choice { margin-top: 5px; }
+    #ws-studio[data-preset="eye"] .hands-download { display: none; }
+    .preset-choice img { width: 76px; height: 43px; object-fit: cover; background: #000; }
   </style>
 </head>
 <body>
@@ -1968,8 +1970,11 @@
           <div class="section-head">
             <h2 class="section-title" id="studioPresetsTitle"><span class="section-index" aria-hidden="true">01</span>Пресеты</h2>
           </div>
-          <button id="pickHands" class="btn btn-full" type="button" aria-label="Выбрать пресет Руки" aria-controls="studioStage" aria-current="false">
+          <button id="pickHands" data-preset="hands" class="btn btn-full preset-choice" type="button" aria-label="Выбрать пресет Руки" aria-controls="studioStage" aria-current="false">
             <img src="./ASCII-Hands.jpg" alt=""><span>Руки</span>
+          </button>
+          <button id="pickEye" data-preset="eye" class="btn btn-full preset-choice" type="button" aria-label="Выбрать пресет Глаз" aria-controls="studioStage" aria-current="false">
+            <img src="./eye-preview.jpg" alt=""><span>Глаз</span>
           </button>
         </section>
 
@@ -2119,19 +2124,19 @@
             <input type="range" id="stFps" class="range" min="5" max="30" value="15">
           </div>
 
-          <div class="param hands-only">
+          <div class="param preset-only">
             <div class="param-head">
-              <label for="handsSpeed" class="param-label">Скорость</label>
-              <output class="param-val tabular" id="handsSpeedVal" for="handsSpeed">1×</output>
+              <label for="presetSpeed" class="param-label">Скорость</label>
+              <output class="param-val tabular" id="presetSpeedVal" for="presetSpeed">1×</output>
             </div>
-            <input id="handsSpeed" type="range" class="range" min="0.25" max="2" step="0.05" value="1">
+            <input id="presetSpeed" type="range" class="range" min="0.25" max="2" step="0.05" value="1">
           </div>
-          <div class="param hands-only">
+          <div class="param preset-only">
             <div class="param-head">
-              <label for="handsGlow" class="param-label">Свечение искры</label>
-              <output class="param-val tabular" id="handsGlowVal" for="handsGlow">100%</output>
+              <label for="presetGlow" class="param-label">Свечение искры</label>
+              <output class="param-val tabular" id="presetGlowVal" for="presetGlow">100%</output>
             </div>
-            <input id="handsGlow" type="range" class="range" min="0" max="150" step="5" value="100">
+            <input id="presetGlow" type="range" class="range" min="0" max="150" step="5" value="100">
           </div>
           <div class="param">
             <div class="param-head">
@@ -2273,12 +2278,12 @@
             <span class="section-title"><span class="section-index">04</span>Экспорт</span>
           </div>
 
-          <div class="hands-only">
-            <button id="handsPython" type="button" class="btn btn-primary btn-full">Скачать Python (.py)</button>
-            <div class="hands-actions">
-              <button id="handsPng" type="button" class="btn">Кадр PNG</button>
-              <a href="./ASCII-Hands.mp4" class="btn" download>Исходный MP4</a>
-              <a href="./ASCII-Hands.html" class="btn" download>Исходный HTML</a>
+          <div class="preset-only">
+            <button id="presetPython" type="button" class="btn btn-primary btn-full">Скачать Python (.py)</button>
+            <div class="preset-actions">
+              <button id="presetPng" type="button" class="btn">Кадр PNG</button>
+              <a class="hands-download btn" href="./ASCII-Hands.mp4" download>Исходный MP4</a>
+              <a class="hands-download btn" href="./ASCII-Hands.html" download>Исходный HTML</a>
             </div>
           </div>
           <div class="export-video-row">
@@ -2356,7 +2361,7 @@
             <div class="progress-fill" id="progressFill"></div>
           </div>
 
-          <canvas width="1280" height="720" id="handsCanvas" role="img" aria-label="Анимация двух ASCII-рук"></canvas>
+          <canvas width="1280" height="720" id="presetCanvas" role="img" aria-label="Анимация двух ASCII-рук"></canvas>
           <pre id="asciiOutput" class="ascii-output" data-color="white"></pre>
 
           <div class="empty-state" id="studioEmpty">
@@ -2706,6 +2711,7 @@
   <video id="videoEl" hidden muted playsinline crossorigin="anonymous"></video>
 
   <script src="./hands-scene.js"></script>
+  <script src="./eye-scene.js"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (initYouTubeClipPlayer()) return;
@@ -3503,19 +3509,25 @@
       /* ========================================================================
          STUDIO OPTIONS & LIVE RENDERING
          ======================================================================== */
-      let handsScene;
-      let handsTime = 7;
-      let handsReady = false;
-      let handsFirstPlay = true;
+      const presets = {
+        hands: {name: 'Руки', preview: 7, glow: 'Свечение искры', label: 'Анимация двух ASCII-рук', create: createHandsScene},
+        eye: {name: 'Глаз', preview: 0, glow: 'Свечение звёзд', label: 'ASCII-глаз с полётом к затмению', create: createEyeScene}
+      };
+      const presetButtons = wsStudio.querySelectorAll('button[data-preset]');
+      let presetVersion = 0;
+      let presetScene;
+      let presetTime = 7;
+      let presetReady = false;
+      let presetFirstPlay = true;
       let fileFps = 15;
-      let handsFrameClock = 0;
+      let presetFrameClock = 0;
 
-      function paintHands() {
-        if (state.mediaType !== 'hands' || !handsReady) return;
+      function paintPreset() {
+        if (state.mediaType !== 'preset' || !presetReady) return;
         const fps = Number(stFps.value);
-        const total = Math.round(handsScene.duration * fps);
-        const index = Math.min(total - 1, Math.floor(handsTime * fps));
-        handsScene.draw(index / fps, Number($('handsGlow').value) / 100);
+        const total = Math.round(presetScene.duration * fps);
+        const index = Math.min(total - 1, Math.floor(presetTime * fps));
+        presetScene.draw(index / fps, Number($('presetGlow').value) / 100);
         frameSlider.max = total - 1;
         frameSlider.value = index;
         syncRange(frameSlider);
@@ -3523,25 +3535,30 @@
         timeInfo.textContent = formatTime(index / fps);
       }
 
-      function leaveHands() {
-        if (state.mediaType !== 'hands') return;
+      function leavePreset() {
+        if (state.mediaType !== 'preset') return;
         pausePlayback();
-        wsStudio.classList.remove('hands-mode');
-        $('pickHands').setAttribute('aria-current', 'false');
+        wsStudio.classList.remove('preset-mode');
+        presetVersion++;
+        delete wsStudio.dataset.preset;
+        presetButtons.forEach(button => button.setAttribute('aria-current', 'false'));
         stFps.max = 30;
         stFps.value = fileFps;
         stFpsVal.textContent = fileFps + ' fps';
         syncRange(stFps);
       }
 
-      $('pickHands').addEventListener('click', async () => {
+      async function selectPreset(button) {
         if (state.isRendering || state.isExportingVideo) {
           setGlobalStatus('Заверши рендер или экспорт перед выбором пресета', 'idle');
           return;
         }
-        if (state.mediaType !== 'hands') fileFps = stFps.value;
+        const id = button.dataset.preset;
+        const preset = presets[id];
+        const version = ++presetVersion;
+        if (state.mediaType !== 'preset') fileFps = stFps.value;
         clearStudioFrames();
-        state.mediaType = 'hands';
+        state.mediaType = 'preset';
         state.videoLoaded = false;
         videoEl.onloadedmetadata = videoEl.onerror = null;
         videoEl.removeAttribute('src');
@@ -3550,8 +3567,12 @@
         stopAmbient();
         studioEmpty.classList.add('hidden');
         studioFileMeta.classList.remove('visible');
-        wsStudio.classList.add('hands-mode');
-        studioMediaPill.textContent = 'Пресет · Руки';
+        wsStudio.classList.add('preset-mode');
+        wsStudio.dataset.preset = id;
+        presetButtons.forEach(choice => choice.setAttribute('aria-current', 'false'));
+        $('presetCanvas').setAttribute('aria-label', preset.label);
+        wsStudio.querySelector('label[for="presetGlow"]').textContent = preset.glow;
+        studioMediaPill.textContent = 'Пресет · ' + preset.name;
         studioMediaPill.classList.add('visible');
         stFpsWrap.classList.remove('is-dimmed');
         stFps.disabled = false;
@@ -3559,49 +3580,55 @@
         stFps.value = 60;
         stFpsVal.textContent = '60 fps';
         syncRange(stFps);
-        handsTime = 7;
-        handsFirstPlay = true;
-        handsReady = false;
-        $('handsPython').disabled = $('handsPng').disabled = true;
-        setGlobalStatus('Загрузка рук…', 'active');
+        presetTime = preset.preview;
+        presetFirstPlay = true;
+        presetReady = false;
+        $('presetPython').disabled = $('presetPng').disabled = true;
+        setGlobalStatus('Загрузка · ' + preset.name, 'active');
         try {
-          if (!handsScene) handsScene = createHandsScene($('handsCanvas'));
-          await handsScene.ready;
-          if (state.mediaType !== 'hands') return;
-          handsReady = true;
-          $('pickHands').setAttribute('aria-current', 'true');
+          const scene = preset.create($('presetCanvas'));
+          await scene.ready;
+          if (version !== presetVersion || state.mediaType !== 'preset') return;
+          presetScene = scene;
+          presetReady = true;
+          button.setAttribute('aria-current', 'true');
           playBtn.disabled = frameSlider.disabled = false;
-          $('handsPython').disabled = $('handsPng').disabled = false;
-          paintHands();
-          setGlobalStatus('Руки · готовы', 'ready');
+          $('presetPython').disabled = $('presetPng').disabled = false;
+          paintPreset();
+          setGlobalStatus('Пресет готов · ' + preset.name, 'ready');
         } catch {
-          handsScene = null;
-          setGlobalStatus('Не удалось загрузить руки. Нажми на пресет ещё раз.', 'error');
+          if (version !== presetVersion) return;
+          presetScene = null;
+          setGlobalStatus('Не удалось загрузить пресет. Выбери его ещё раз.', 'error');
         }
-      });
+      }
 
-      $('handsSpeed').addEventListener('input', e => {
-        $('handsSpeedVal').textContent = Number(e.target.value) + '×';
+      presetButtons.forEach(button => button.addEventListener('click', () => selectPreset(button)));
+
+      $('presetSpeed').addEventListener('input', e => {
+        $('presetSpeedVal').textContent = Number(e.target.value) + '×';
         syncRange(e.target);
       });
-      $('handsGlow').addEventListener('input', e => {
-        $('handsGlowVal').textContent = e.target.value + '%';
+      $('presetGlow').addEventListener('input', e => {
+        $('presetGlowVal').textContent = e.target.value + '%';
         syncRange(e.target);
-        paintHands();
+        paintPreset();
       });
-      $('handsPng').addEventListener('click', () => {
-        $('handsCanvas').toBlob(blob => {
-          if (blob) downloadBlob(blob, 'ascii_hands.png', 'image/png');
+      $('presetPng').addEventListener('click', () => {
+        const id = wsStudio.dataset.preset;
+        $('presetCanvas').toBlob(blob => {
+          if (blob) downloadBlob(blob, 'ascii_' + id + '.png', 'image/png');
         });
       });
-      $('handsPython').addEventListener('click', async () => {
-        const settings = {FPS: Number(stFps.value), SPEED: Number($('handsSpeed').value), GLOW: Number($('handsGlow').value) / 100};
+      $('presetPython').addEventListener('click', async () => {
+        const id = wsStudio.dataset.preset;
+        const settings = {FPS: Number(stFps.value), SPEED: Number($('presetSpeed').value), GLOW: Number($('presetGlow').value) / 100};
         try {
-          const response = await fetch('./hands.py');
+          const response = await fetch('./' + id + '.py');
           if (!response.ok) throw new Error('Python download');
           const script = (await response.text()).replace(/^(FPS|SPEED|GLOW) = [\d.]+$/gm,
             (_, key) => key + ' = ' + settings[key]);
-          downloadBlob(script, 'ascii_hands.py', 'text/x-python;charset=utf-8');
+          downloadBlob(script, 'ascii_' + id + '.py', 'text/x-python;charset=utf-8');
         } catch {
           setGlobalStatus('Не удалось скачать Python-скрипт. Попробуй ещё раз.', 'error');
         }
@@ -3747,7 +3774,7 @@
       }
 
       function setSharedImage(img, name) {
-        leaveHands();
+        leavePreset();
         if (state.isRendering) state.cancelRender = true;
         clearStudioFrames();
 
@@ -3807,7 +3834,7 @@
       }
 
       function loadVideoSource(srcUrl, name, isBlob = false, { clip = null, recordedDuration = 0 } = {}) {
-        leaveHands();
+        leavePreset();
         if (state.isRendering) state.cancelRender = true;
         clearStudioFrames();
         revokeBlob();
@@ -4809,15 +4836,15 @@
 
       function playLoop(ts) {
         if (!state.isPlaying) return;
-        if (state.mediaType === 'hands') {
+        if (state.mediaType === 'preset') {
           const dt = state.lastPlayTs ? (ts - state.lastPlayTs) / 1000 : 0;
           state.lastPlayTs = ts;
-          handsTime = (handsTime + dt * Number($('handsSpeed').value)) % handsScene.duration;
+          presetTime = (presetTime + dt * Number($('presetSpeed').value)) % presetScene.duration;
           const interval = 1000 / Number(stFps.value);
-          handsFrameClock += dt * 1000;
-          if (handsFrameClock >= interval) {
-            handsFrameClock %= interval;
-            paintHands();
+          presetFrameClock += dt * 1000;
+          if (presetFrameClock >= interval) {
+            presetFrameClock %= interval;
+            paintPreset();
           }
           state.playRaf = requestAnimationFrame(playLoop);
           return;
@@ -4834,17 +4861,17 @@
       }
 
       function startPlayback() {
-        if (state.mediaType === 'hands') {
-          if (!handsReady) return;
-          handsFrameClock = 1000 / Number(stFps.value);
-          if (handsFirstPlay) handsTime = 0;
-          handsFirstPlay = false;
+        if (state.mediaType === 'preset') {
+          if (!presetReady) return;
+          presetFrameClock = 1000 / Number(stFps.value);
+          if (presetFirstPlay) presetTime = 0;
+          presetFirstPlay = false;
         } else if (state.mediaType !== 'video' || state.frames.length <= 1 || state.isRendering) return;
         state.isPlaying = true;
         state.lastPlayTs = 0;
         if (playIcon) playIcon.innerHTML = ICONS.pause;
         if (playLabel) playLabel.textContent = 'Пауза';
-        setGlobalStatus(`Воспроизведение · ${state.mediaType === 'hands' ? stFps.value : state.renderedFps} fps`, 'active');
+        setGlobalStatus(`Воспроизведение · ${state.mediaType === 'preset' ? stFps.value : state.renderedFps} fps`, 'active');
         state.playRaf = requestAnimationFrame(playLoop);
       }
 
@@ -4857,7 +4884,7 @@
         }
         if (playIcon) playIcon.innerHTML = ICONS.play;
         if (playLabel) playLabel.textContent = 'Старт';
-        if (state.mediaType === 'hands') {
+        if (state.mediaType === 'preset') {
           setGlobalStatus('Пауза', 'ready');
         } else if (state.frames.length > 0 && !state.isRendering) {
           setGlobalStatus(`Пауза · кадр ${state.currentFrame + 1}`, 'ready');
@@ -4868,10 +4895,10 @@
 
       frameSlider?.addEventListener('input', () => {
         if (state.isPlaying) pausePlayback();
-        if (state.mediaType === 'hands') {
-          handsFirstPlay = false;
-          handsTime = Number(frameSlider.value) / Number(stFps.value);
-          paintHands();
+        if (state.mediaType === 'preset') {
+          presetFirstPlay = false;
+          presetTime = Number(frameSlider.value) / Number(stFps.value);
+          paintPreset();
         } else {
           showStudioFrame(parseInt(frameSlider.value, 10));
         }
@@ -4913,8 +4940,8 @@
       stFps?.addEventListener('input', () => {
         if (stFpsVal) stFpsVal.textContent = `${stFps.value} fps`;
         syncRange(stFps);
-        if (state.mediaType === 'hands') {
-          paintHands();
+        if (state.mediaType === 'preset') {
+          paintPreset();
           if (state.isPlaying) setGlobalStatus('Воспроизведение · ' + stFps.value + ' fps', 'active');
         }
       });
@@ -5896,7 +5923,9 @@ ${closeScript}</${'body'}></html>`;
       document.querySelectorAll('input[type="range"].range').forEach(syncRange);
       updateStudioCharsetVisibility();
       updateMiscCharsetVisibility();
-      if (['#presets', '#hands'].includes(location.hash)) {
+      if (location.hash === '#eye') {
+        $('pickEye').click();
+      } else if (['#presets', '#hands'].includes(location.hash)) {
         $('pickHands').click();
       } else {
         startAmbient();
