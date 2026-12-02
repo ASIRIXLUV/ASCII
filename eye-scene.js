@@ -1,7 +1,7 @@
 function createEyeScene(canvas) {
   const ctx = canvas.getContext('2d', {alpha: false});
   const atlas = new Image();
-  atlas.src = './eye-atlas.jpg';
+  atlas.src = './eye-atlas.jpg?v=mono1';
   const width = canvas.width, height = canvas.height;
   const cx = width / 2, cy = height / 2;
   let seed = 73;
@@ -11,7 +11,7 @@ function createEyeScene(canvas) {
   }
   const stars = Array.from({length: 390}, () => ({
     angle: random() * 2 * Math.PI, depth: random(), spread: 0.25 + random() * 0.75,
-    warm: random() < 0.19
+    bright: random() < 0.19
   }));
   function ease(t) {
     const x = Math.max(0, Math.min(1, t));
@@ -43,7 +43,7 @@ function createEyeScene(canvas) {
       const dx = Math.cos(a)*distance, dy = Math.sin(a)*distance;
       const light = Math.min(1, (1-z)*(0.28+0.72*glow))*interior;
       ctx.globalAlpha = light;
-      ctx.strokeStyle = star.warm ? '#ffc799' : '#b9e8ff';
+      ctx.strokeStyle = star.bright ? '#ffffff' : '#cbcbcb';
       const length = (1-reveal)*0.22 + 0.014;
       ctx.lineWidth = z < 0.24 ? 1.7 : 1;
       ctx.beginPath();

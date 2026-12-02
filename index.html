@@ -1974,7 +1974,7 @@
             <img src="./ASCII-Hands.jpg" alt=""><span>Руки</span>
           </button>
           <button id="pickEye" data-preset="eye" class="btn btn-full preset-choice" type="button" aria-label="Выбрать пресет Глаз" aria-controls="studioStage" aria-current="false">
-            <img src="./eye-preview.jpg" alt=""><span>Глаз</span>
+            <img src="./eye-preview.jpg?v=mono1" alt=""><span>Глаз</span>
           </button>
         </section>
 
@@ -2711,7 +2711,7 @@
   <video id="videoEl" hidden muted playsinline crossorigin="anonymous"></video>
 
   <script src="./hands-scene.js"></script>
-  <script src="./eye-scene.js"></script>
+  <script src="./eye-scene.js?v=mono1"></script>
   <script>
     document.addEventListener('DOMContentLoaded', () => {
       if (initYouTubeClipPlayer()) return;
@@ -3624,7 +3624,7 @@
         const id = wsStudio.dataset.preset;
         const settings = {FPS: Number(stFps.value), SPEED: Number($('presetSpeed').value), GLOW: Number($('presetGlow').value) / 100};
         try {
-          const response = await fetch('./' + id + '.py');
+          const response = await fetch(id === 'eye' ? './eye.py?v=mono1' : './hands.py');
           if (!response.ok) throw new Error('Python download');
           const script = (await response.text()).replace(/^(FPS|SPEED|GLOW) = [\d.]+$/gm,
             (_, key) => key + ' = ' + settings[key]);
