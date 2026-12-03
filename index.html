@@ -1898,8 +1898,9 @@
     .preset-actions a { text-decoration: none; }
     #presetPython { margin-bottom: 8px; }
     .preset-choice { justify-content: flex-start; gap: 12px; height: auto; padding: 6px; }
-    .preset-choice[data-preset="lakeside"] { border-radius: 6px; }
-    .preset-choice[data-preset="lakeside"] img { border-radius: 3px; }
+    .preset-choice:is([data-preset="lakeside"], [data-preset="glitch"]) { border-radius: 6px; }
+    .preset-choice:is([data-preset="lakeside"], [data-preset="glitch"]) img { border-radius: 3px; }
+    #ws-studio:not([data-preset="glitch"]) .glitch-download,
     #ws-studio:not([data-preset="lakeside"]) .lakeside-download { display: none; }
     .preset-choice + .preset-choice { margin-top: 5px; }
     #ws-studio:not([data-preset="hands"]) .hands-download { display: none; }
@@ -1978,6 +1979,9 @@
           </button>
           <button id="pickEye" data-preset="eye" class="btn btn-full preset-choice" type="button" aria-label="Выбрать пресет Глаз" aria-controls="studioStage" aria-current="false">
             <img src="./eye-preview.jpg?v=mono1" alt=""><span>Глаз</span>
+          </button>
+          <button id="pickGlitch" data-preset="glitch" class="btn btn-full preset-choice" type="button" aria-label="Выбрать пресет Глитч-глаз" aria-controls="studioStage" aria-current="false">
+            <img src="./glitch.jpg" alt=""><span>Глитч-глаз</span>
           </button>
           <button id="pickLakeside" data-preset="lakeside" class="btn btn-full preset-choice" type="button" aria-label="Выбрать пресет Качели у озера" aria-controls="studioStage" aria-current="false">
             <img src="./lakeside.jpg?v=2" alt=""><span>Качели у озера</span>
@@ -2288,6 +2292,7 @@
             <button id="presetPython" type="button" class="btn btn-primary btn-full">Скачать Python (.py)</button>
             <div class="preset-actions">
               <button id="presetPng" type="button" class="btn">Кадр PNG</button>
+              <a class="glitch-download btn" href="./glitch.mp4" download>Скачать MP4</a>
               <a class="lakeside-download btn" href="./lakeside.mp4?v=2" download>Скачать MP4</a>
               <a class="hands-download btn" href="./ASCII-Hands.mp4" download>Исходный MP4</a>
               <a class="hands-download btn" href="./ASCII-Hands.html" download>Исходный HTML</a>
@@ -2717,6 +2722,7 @@
 
   <video id="videoEl" hidden muted playsinline crossorigin="anonymous"></video>
 
+  <script src="./glitch-scene.js"></script>
   <script src="./lakeside-scene.js?v=2"></script>
   <script src="./hands-scene.js"></script>
   <script src="./eye-scene.js?v=mono1"></script>
@@ -3518,7 +3524,8 @@
          STUDIO OPTIONS & LIVE RENDERING
          ======================================================================== */
       const presets = {
-        lakeside: {name: 'Качели у озера', preview: 0, fps: 30, width: 1080, height: 1294, glow: 'Яркость', label: 'Качели под деревом у озера в разные времена года', create: createLakesideScene},
+        glitch: {name: 'Глитч-глаз', preview: 0, width: 960, height: 540, glow: 'Яркость', label: 'Красный ASCII-глаз, который следит за курсором', create: createGlitchScene, pythonAsset: {url: './glitch-atlas.png', constant: 'ATLAS'}},
+        lakeside: {pythonAsset: {url: './lakeside.mp4?v=2', constant: 'MOVIE'}, name: 'Качели у озера', preview: 0, fps: 30, width: 1080, height: 1294, glow: 'Яркость', label: 'Качели под деревом у озера в разные времена года', create: createLakesideScene},
         hands: {name: 'Руки', preview: 7, glow: 'Свечение искры', label: 'Анимация двух ASCII-рук', create: createHandsScene},
         eye: {name: 'Глаз', preview: 0, glow: 'Свечение звёзд', label: 'ASCII-глаз с полётом к затмению', create: createEyeScene}
       };
@@ -3651,8 +3658,9 @@
           if (!response.ok) throw new Error('Python download');
           let script = (await response.text()).replace(/^(FPS|SPEED|GLOW) = [\d.]+$/gm,
             (_, key) => key + ' = ' + settings[key]);
-          if (id === 'lakeside') {
-            const media = await fetch('./lakeside.mp4?v=2');
+          const asset = presets[id].pythonAsset;
+          if (asset) {
+            const media = await fetch(asset.url);
             if (!media.ok) throw new Error('Film download');
             const movie = await media.blob();
             const dataUrl = await new Promise((resolve, reject) => {
@@ -3661,7 +3669,7 @@
               reader.onerror = reject;
               reader.readAsDataURL(movie);
             });
-            script = script.replace(/^MOVIE = None$/m, 'MOVIE = "' + dataUrl.split(',')[1] + '"');
+            script = script.replace(new RegExp('^' + asset.constant + ' = None$', 'm'), asset.constant + ' = "' + dataUrl.split(',')[1] + '"');
           }
           downloadBlob(script, 'ascii_' + id + '.py', 'text/x-python;charset=utf-8');
         } catch {
@@ -5966,7 +5974,9 @@ ${closeScript}</${'body'}></html>`;
       document.querySelectorAll('input[type="range"].range').forEach(syncRange);
       updateStudioCharsetVisibility();
       updateMiscCharsetVisibility();
-      if (location.hash === '#lakeside') {
+      if (location.hash === '#glitch') {
+        $('pickGlitch').click();
+      } else if (location.hash === '#lakeside') {
         $('pickLakeside').click();
       } else if (location.hash === '#eye') {
         $('pickEye').click();
