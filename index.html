@@ -1898,8 +1898,11 @@
     .preset-actions a { text-decoration: none; }
     #presetPython { margin-bottom: 8px; }
     .preset-choice { justify-content: flex-start; gap: 12px; height: auto; padding: 6px; }
+    .preset-choice[data-preset="lakeside"] { border-radius: 6px; }
+    .preset-choice[data-preset="lakeside"] img { border-radius: 3px; }
+    #ws-studio:not([data-preset="lakeside"]) .lakeside-download { display: none; }
     .preset-choice + .preset-choice { margin-top: 5px; }
-    #ws-studio[data-preset="eye"] .hands-download { display: none; }
+    #ws-studio:not([data-preset="hands"]) .hands-download { display: none; }
     .preset-choice img { width: 76px; height: 43px; object-fit: cover; background: #000; }
   </style>
 </head>
@@ -1975,6 +1978,9 @@
           </button>
           <button id="pickEye" data-preset="eye" class="btn btn-full preset-choice" type="button" aria-label="Выбрать пресет Глаз" aria-controls="studioStage" aria-current="false">
             <img src="./eye-preview.jpg?v=mono1" alt=""><span>Глаз</span>
+          </button>
+          <button id="pickLakeside" data-preset="lakeside" class="btn btn-full preset-choice" type="button" aria-label="Выбрать пресет Качели у озера" aria-controls="studioStage" aria-current="false">
+            <img src="./lakeside.jpg" alt=""><span>Качели у озера</span>
           </button>
         </section>
 
@@ -2282,6 +2288,7 @@
             <button id="presetPython" type="button" class="btn btn-primary btn-full">Скачать Python (.py)</button>
             <div class="preset-actions">
               <button id="presetPng" type="button" class="btn">Кадр PNG</button>
+              <a class="lakeside-download btn" href="./lakeside.mp4" download>Скачать MP4</a>
               <a class="hands-download btn" href="./ASCII-Hands.mp4" download>Исходный MP4</a>
               <a class="hands-download btn" href="./ASCII-Hands.html" download>Исходный HTML</a>
             </div>
@@ -2710,6 +2717,7 @@
 
   <video id="videoEl" hidden muted playsinline crossorigin="anonymous"></video>
 
+  <script src="./lakeside-scene.js"></script>
   <script src="./hands-scene.js"></script>
   <script src="./eye-scene.js?v=mono1"></script>
   <script>
@@ -3510,6 +3518,7 @@
          STUDIO OPTIONS & LIVE RENDERING
          ======================================================================== */
       const presets = {
+        lakeside: {name: 'Качели у озера', preview: 0, fps: 30, width: 1080, height: 1294, glow: 'Яркость', label: 'Качели под деревом у озера в разные времена года', create: createLakesideScene},
         hands: {name: 'Руки', preview: 7, glow: 'Свечение искры', label: 'Анимация двух ASCII-рук', create: createHandsScene},
         eye: {name: 'Глаз', preview: 0, glow: 'Свечение звёзд', label: 'ASCII-глаз с полётом к затмению', create: createEyeScene}
       };
@@ -3538,6 +3547,8 @@
       function leavePreset() {
         if (state.mediaType !== 'preset') return;
         pausePlayback();
+        presetScene?.dispose?.();
+        presetScene = null;
         wsStudio.classList.remove('preset-mode');
         presetVersion++;
         delete wsStudio.dataset.preset;
@@ -3558,6 +3569,8 @@
         const version = ++presetVersion;
         if (state.mediaType !== 'preset') fileFps = stFps.value;
         clearStudioFrames();
+        presetScene?.dispose?.();
+        presetScene = null;
         state.mediaType = 'preset';
         state.videoLoaded = false;
         videoEl.onloadedmetadata = videoEl.onerror = null;
@@ -3570,15 +3583,21 @@
         wsStudio.classList.add('preset-mode');
         wsStudio.dataset.preset = id;
         presetButtons.forEach(choice => choice.setAttribute('aria-current', 'false'));
-        $('presetCanvas').setAttribute('aria-label', preset.label);
+        const canvas = $('presetCanvas');
+        canvas.width = preset.width || 1280;
+        canvas.height = preset.height || 720;
+        canvas.setAttribute('aria-label', preset.label);
+        $('presetGlow').value = 100;
+        $('presetGlowVal').textContent = '100%';
+        syncRange($('presetGlow'));
         wsStudio.querySelector('label[for="presetGlow"]').textContent = preset.glow;
         studioMediaPill.textContent = 'Пресет · ' + preset.name;
         studioMediaPill.classList.add('visible');
         stFpsWrap.classList.remove('is-dimmed');
         stFps.disabled = false;
         stFps.max = 60;
-        stFps.value = 60;
-        stFpsVal.textContent = '60 fps';
+        stFps.value = preset.fps || 60;
+        stFpsVal.textContent = stFps.value + ' fps';
         syncRange(stFps);
         presetTime = preset.preview;
         presetFirstPlay = true;
@@ -3588,7 +3607,10 @@
         try {
           const scene = preset.create($('presetCanvas'));
           await scene.ready;
-          if (version !== presetVersion || state.mediaType !== 'preset') return;
+          if (version !== presetVersion || state.mediaType !== 'preset') {
+            scene.dispose?.();
+            return;
+          }
           presetScene = scene;
           presetReady = true;
           button.setAttribute('aria-current', 'true');
@@ -3606,6 +3628,7 @@
       presetButtons.forEach(button => button.addEventListener('click', () => selectPreset(button)));
 
       $('presetSpeed').addEventListener('input', e => {
+        presetScene?.setSpeed?.(Number(e.target.value));
         $('presetSpeedVal').textContent = Number(e.target.value) + '×';
         syncRange(e.target);
       });
@@ -3624,10 +3647,22 @@
         const id = wsStudio.dataset.preset;
         const settings = {FPS: Number(stFps.value), SPEED: Number($('presetSpeed').value), GLOW: Number($('presetGlow').value) / 100};
         try {
-          const response = await fetch(id === 'eye' ? './eye.py?v=mono1' : './hands.py');
+          const response = await fetch(id === 'eye' ? './eye.py?v=mono1' : './' + id + '.py');
           if (!response.ok) throw new Error('Python download');
-          const script = (await response.text()).replace(/^(FPS|SPEED|GLOW) = [\d.]+$/gm,
+          let script = (await response.text()).replace(/^(FPS|SPEED|GLOW) = [\d.]+$/gm,
             (_, key) => key + ' = ' + settings[key]);
+          if (id === 'lakeside') {
+            const media = await fetch('./lakeside.mp4');
+            if (!media.ok) throw new Error('Film download');
+            const movie = await media.blob();
+            const dataUrl = await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(reader.result);
+              reader.onerror = reject;
+              reader.readAsDataURL(movie);
+            });
+            script = script.replace(/^MOVIE = None$/m, 'MOVIE = "' + dataUrl.split(',')[1] + '"');
+          }
           downloadBlob(script, 'ascii_' + id + '.py', 'text/x-python;charset=utf-8');
         } catch {
           setGlobalStatus('Не удалось скачать Python-скрипт. Попробуй ещё раз.', 'error');
@@ -4839,7 +4874,7 @@
         if (state.mediaType === 'preset') {
           const dt = state.lastPlayTs ? (ts - state.lastPlayTs) / 1000 : 0;
           state.lastPlayTs = ts;
-          presetTime = (presetTime + dt * Number($('presetSpeed').value)) % presetScene.duration;
+          presetTime = presetScene.time ?? (presetTime + dt * Number($('presetSpeed').value)) % presetScene.duration;
           const interval = 1000 / Number(stFps.value);
           presetFrameClock += dt * 1000;
           if (presetFrameClock >= interval) {
@@ -4865,6 +4900,12 @@
           if (!presetReady) return;
           presetFrameClock = 1000 / Number(stFps.value);
           if (presetFirstPlay) presetTime = 0;
+          const scene = presetScene;
+          scene.play?.(presetTime, Number($('presetSpeed').value)).catch(() => {
+            if (presetScene !== scene || !state.isPlaying) return;
+            pausePlayback();
+            setGlobalStatus('Не удалось запустить видео', 'error');
+          });
           presetFirstPlay = false;
         } else if (state.mediaType !== 'video' || state.frames.length <= 1 || state.isRendering) return;
         state.isPlaying = true;
@@ -4885,6 +4926,7 @@
         if (playIcon) playIcon.innerHTML = ICONS.play;
         if (playLabel) playLabel.textContent = 'Старт';
         if (state.mediaType === 'preset') {
+          presetScene?.pause?.();
           setGlobalStatus('Пауза', 'ready');
         } else if (state.frames.length > 0 && !state.isRendering) {
           setGlobalStatus(`Пауза · кадр ${state.currentFrame + 1}`, 'ready');
@@ -4898,6 +4940,7 @@
         if (state.mediaType === 'preset') {
           presetFirstPlay = false;
           presetTime = Number(frameSlider.value) / Number(stFps.value);
+          presetScene?.seek?.(presetTime);
           paintPreset();
         } else {
           showStudioFrame(parseInt(frameSlider.value, 10));
@@ -5923,7 +5966,9 @@ ${closeScript}</${'body'}></html>`;
       document.querySelectorAll('input[type="range"].range').forEach(syncRange);
       updateStudioCharsetVisibility();
       updateMiscCharsetVisibility();
-      if (location.hash === '#eye') {
+      if (location.hash === '#lakeside') {
+        $('pickLakeside').click();
+      } else if (location.hash === '#eye') {
         $('pickEye').click();
       } else if (['#presets', '#hands'].includes(location.hash)) {
         $('pickHands').click();
