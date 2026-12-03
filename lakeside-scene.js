@@ -18,7 +18,7 @@ function createLakesideScene(canvas) {
     film.addEventListener('loadeddata', resolve, {once: true});
     film.addEventListener('error', () => reject(new Error('Ошибка чтения видео')), {once: true});
   });
-  film.src = './lakeside.mp4';
+  film.src = './lakeside.mp4?v=2';
   return {
     ready,
     get duration() { return film.duration; },

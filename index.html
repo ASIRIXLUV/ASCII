@@ -1980,7 +1980,7 @@
             <img src="./eye-preview.jpg?v=mono1" alt=""><span>Глаз</span>
           </button>
           <button id="pickLakeside" data-preset="lakeside" class="btn btn-full preset-choice" type="button" aria-label="Выбрать пресет Качели у озера" aria-controls="studioStage" aria-current="false">
-            <img src="./lakeside.jpg" alt=""><span>Качели у озера</span>
+            <img src="./lakeside.jpg?v=2" alt=""><span>Качели у озера</span>
           </button>
         </section>
 
@@ -2288,7 +2288,7 @@
             <button id="presetPython" type="button" class="btn btn-primary btn-full">Скачать Python (.py)</button>
             <div class="preset-actions">
               <button id="presetPng" type="button" class="btn">Кадр PNG</button>
-              <a class="lakeside-download btn" href="./lakeside.mp4" download>Скачать MP4</a>
+              <a class="lakeside-download btn" href="./lakeside.mp4?v=2" download>Скачать MP4</a>
               <a class="hands-download btn" href="./ASCII-Hands.mp4" download>Исходный MP4</a>
               <a class="hands-download btn" href="./ASCII-Hands.html" download>Исходный HTML</a>
             </div>
@@ -2717,7 +2717,7 @@
 
   <video id="videoEl" hidden muted playsinline crossorigin="anonymous"></video>
 
-  <script src="./lakeside-scene.js"></script>
+  <script src="./lakeside-scene.js?v=2"></script>
   <script src="./hands-scene.js"></script>
   <script src="./eye-scene.js?v=mono1"></script>
   <script>
@@ -3652,7 +3652,7 @@
           let script = (await response.text()).replace(/^(FPS|SPEED|GLOW) = [\d.]+$/gm,
             (_, key) => key + ' = ' + settings[key]);
           if (id === 'lakeside') {
-            const media = await fetch('./lakeside.mp4');
+            const media = await fetch('./lakeside.mp4?v=2');
             if (!media.ok) throw new Error('Film download');
             const movie = await media.blob();
             const dataUrl = await new Promise((resolve, reject) => {
